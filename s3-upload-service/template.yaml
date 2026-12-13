@@ -1,0 +1,62 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
+Description: Node.js S3 File Upload Microservice
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 10
+    MemorySize: 128
+
+Parameters:
+  UploadBucketName:
+    Type: String
+    Description: Existing S3 bucket name
+
+Resources:
+
+  UploadApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: Prod
+      Cors:
+        AllowMethods: "'POST,OPTIONS'"
+        AllowHeaders: "'Content-Type'"
+        AllowOrigin: "'http://localhost:5173'"
+
+  UploadFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Generates presigned S3 upload URLs through a Node.js Lambda function invoked by API Gateway."
+    Properties:
+      CodeUri: .
+      Handler: src/handlers/generateUploadUrl.handler
+
+      Environment:
+        Variables:
+          S3_BUCKET_NAME: !Ref UploadBucketName
+
+      Policies:
+        - S3WritePolicy:
+            BucketName: !Ref UploadBucketName
+
+      Events:
+        UploadUrlApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref UploadApi
+            Path: /generate-upload-url
+            Method: POST
+
+Outputs:
+
+  UploadApiUrl:
+    Description: API Gateway endpoint
+    Value: !Sub "https://${UploadApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/generate-upload-url"
+
+  UploadLambdaFunction:
+    Description: Lambda function name
+    Value: !Ref UploadFunction
